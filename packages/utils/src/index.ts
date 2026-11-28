@@ -253,6 +253,79 @@ export function limit255(n: number) {
 }
 
 /**
+ * Blends a source (stamp) pixel over a destination (card) pixel using the
+ * integer, fixed-point formula. Every channel (including alpha) is kept in
+ * the 0-255 byte domain.
+ *
+ * This is the formula historically used by the `blit` plugin and now also
+ * used by `composite` for its default `SRC_OVER` mode.
+ *
+ * @example
+ * ```ts
+ * import { blendInt } from "@jimp/utils";
+ *
+ * blendInt({ r: 0xff, g: 0x88, b: 0x00, a: 0xc0 }, { r: 0x33, g: 0x66, b: 0x99, a: 0x80 });
+ * // { r: 0xcc, g: 0x80, b: 0x26, a: 0xff }
+ * ```
+ */
+export function blendInt(src: RGBAColor, dst: RGBAColor): RGBAColor {
+  return {
+    r: ((src.a * (src.r - dst.r) - dst.r + 255) >> 8) + dst.r,
+    g: ((src.a * (src.g - dst.g) - dst.g + 255) >> 8) + dst.g,
+    b: ((src.a * (src.b - dst.b) - dst.b + 255) >> 8) + dst.b,
+    a: limit255(dst.a + src.a),
+  };
+}
+
+/**
+ * Blends a source (stamp) pixel over a destination (card) pixel using the
+ * premultiplied "source over" Porter-Duff formula, evaluated in the 0-255
+ * byte domain. Results are clamped (not rounded) before being written, which
+ * matches truncation when stored in a byte buffer.
+ *
+ * This is the formula historically used by `composite` for its default
+ * `SRC_OVER` mode and now also used by the `blit` plugin.
+ *
+ * @example
+ * ```ts
+ * import { srcOverBytes } from "@jimp/utils";
+ *
+ * srcOverBytes({ r: 0xff, g: 0x88, b: 0x00, a: 0xc0 }, { r: 0x33, g: 0x66, b: 0x99, a: 0x80 });
+ * // { r: 0xe2, g: 0x83, b: 0x15, a: 0xdf }
+ * ```
+ */
+export function srcOverBytes(src: RGBAColor, dst: RGBAColor): RGBAColor {
+  const sa = src.a / 255;
+  const da = dst.a / 255;
+  const outAlpha = da + sa - da * sa;
+
+  if (outAlpha === 0) {
+    return { r: dst.r, g: dst.g, b: dst.b, a: 0 };
+  }
+
+  // Results are clamped and truncated to whole bytes, matching the values
+  // the composite path writes into its byte buffer.
+  return {
+    r: limit255(
+      (((src.r / 255) * sa + (dst.r / 255) * da * (1 - sa)) /
+        outAlpha) *
+        255
+    ) | 0,
+    g: limit255(
+      (((src.g / 255) * sa + (dst.g / 255) * da * (1 - sa)) /
+        outAlpha) *
+        255
+    ) | 0,
+    b: limit255(
+      (((src.b / 255) * sa + (dst.b / 255) * da * (1 - sa)) /
+        outAlpha) *
+        255
+    ) | 0,
+    a: limit255(outAlpha * 255) | 0,
+  };
+}
+
+/**
  * Converts a css color (Hex, 8-digit (RGBA) Hex, RGB, RGBA, HSL, HSLA, HSV, HSVA, Named) to a hex number
  * @returns A hex number representing a color
  * @example

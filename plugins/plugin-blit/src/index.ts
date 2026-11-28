@@ -1,5 +1,5 @@
 import { JimpClass, JimpClassSchema } from "@jimp/types";
-import { limit255, scan } from "@jimp/utils";
+import { scan, srcOverBytes } from "@jimp/utils";
 import { z } from "zod";
 
 const BlitOptionsSchemaComplex = z.object({
@@ -99,13 +99,14 @@ export const methods = {
           a: image.bitmap.data[dstIdx + 3] || 0,
         };
 
-        image.bitmap.data[dstIdx] =
-          ((srcColor.a * (srcColor.r - dst.r) - dst.r + 255) >> 8) + dst.r;
-        image.bitmap.data[dstIdx + 1] =
-          ((srcColor.a * (srcColor.g - dst.g) - dst.g + 255) >> 8) + dst.g;
-        image.bitmap.data[dstIdx + 2] =
-          ((srcColor.a * (srcColor.b - dst.b) - dst.b + 255) >> 8) + dst.b;
-        image.bitmap.data[dstIdx + 3] = limit255(dst.a + srcColor.a);
+        // The blit path uses the premultiplied "source over" blend formula
+        // (the formula historically used by composite's default SRC_OVER).
+        const blended = srcOverBytes(srcColor, dst);
+
+        image.bitmap.data[dstIdx] = blended.r;
+        image.bitmap.data[dstIdx + 1] = blended.g;
+        image.bitmap.data[dstIdx + 2] = blended.b;
+        image.bitmap.data[dstIdx + 3] = blended.a;
       }
     });
 

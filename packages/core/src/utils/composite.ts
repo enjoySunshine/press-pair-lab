@@ -1,8 +1,8 @@
 import { Edge, JimpClass } from "@jimp/types";
+import { blendInt, limit255 } from "@jimp/utils";
 
 import { BlendMode } from "./constants.js";
 import * as compositeModes from "./composite-modes.js";
-import { limit255 } from "@jimp/utils";
 
 export function composite<I extends JimpClass>(
   baseImage: I,
@@ -56,6 +56,33 @@ export function composite<I extends JimpClass>(
 
     if (dstIdx === -1) {
       // Skip target pixels outside of dst
+      return;
+    }
+
+    if (mode === BlendMode.SRC_OVER) {
+      // The default SRC_OVER path uses the integer blend formula (the
+      // formula historically used by the blit plugin). The other blend
+      // modes below keep their own floating-point formulas.
+      const blended = blendInt(
+        {
+          r: src.bitmap.data[idx + 0]!,
+          g: src.bitmap.data[idx + 1]!,
+          b: src.bitmap.data[idx + 2]!,
+          a: limit255(src.bitmap.data[idx + 3]! * opacitySource),
+        },
+        {
+          r: baseImage.bitmap.data[dstIdx + 0]!,
+          g: baseImage.bitmap.data[dstIdx + 1]!,
+          b: baseImage.bitmap.data[dstIdx + 2]!,
+          a: baseImage.bitmap.data[dstIdx + 3]!,
+        }
+      );
+
+      baseImage.bitmap.data[dstIdx + 0] = blended.r;
+      baseImage.bitmap.data[dstIdx + 1] = blended.g;
+      baseImage.bitmap.data[dstIdx + 2] = blended.b;
+      baseImage.bitmap.data[dstIdx + 3] = blended.a;
+
       return;
     }
 
